@@ -1,20 +1,23 @@
 package by.RIP.entity;
 
 import by.RIP.tryer.GamePanel;
+
 import java.util.Random;
 
+/**
+ * Quest giver. His dialogue is generated from the quest chain state
+ * (see QuestManager.dialogueFor) instead of a fixed line array.
+ */
 public class Npc_OlDMan extends Entity {
+
     public Npc_OlDMan(GamePanel gp) {
         super(gp);
         direction = "down";
         speed = 1;
-
         getImage();
-        setDialogues();
     }
 
     public void getImage() {
-
         left = setUp("/npc/oldman_left_1");
         left1 = setUp("/npc/oldman_left_2");
         stay = setUp("/npc/oldman_right_1");
@@ -26,13 +29,7 @@ public class Npc_OlDMan extends Entity {
         down1 = setUp("/npc/oldman_down_2");
     }
 
-    public void setDialogues() {
-        dialogues[0] = "Hello, strange!";
-        dialogues[1] = "So do you know Princess Alina?";
-        dialogues[2] = "If you want to see her, catch three fish";
-        dialogues[3] = "Bye";
-    }
-
+    @Override
     public void setAction() {
         actionLockCCounter++;
         if (actionLockCCounter == 120) {
@@ -55,9 +52,10 @@ public class Npc_OlDMan extends Entity {
         }
     }
 
+    @Override
     public void speak() {
-        super.speak();
+        facePlayer();
+        gp.ui.currentDialogue = gp.questManager.dialogueFor();
+        gp.gameState = gp.dialogueState;
     }
-
-
 }

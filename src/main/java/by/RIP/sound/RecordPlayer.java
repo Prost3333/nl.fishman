@@ -2,12 +2,9 @@ package by.RIP.sound;
 
 import javazoom.jl.decoder.JavaLayerException;
 import javazoom.jl.player.Player;
-import org.springframework.stereotype.Service;
 
 import java.io.*;
-import java.util.ArrayList;
 
-@Service
 public class RecordPlayer {
     private Player player;
     private FileInputStream fileInputStream;

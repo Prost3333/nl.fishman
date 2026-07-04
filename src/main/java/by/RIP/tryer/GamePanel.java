@@ -1,18 +1,25 @@
 package by.RIP.tryer;
 
+import by.RIP.achievement.AchievementManager;
 import by.RIP.collision.CollisionChecker;
 import by.RIP.entity.Entity;
 import by.RIP.entity.Player;
+import by.RIP.fishing.FishingMinigame;
+import by.RIP.game.GameClock;
+import by.RIP.game.WeatherSystem;
 import by.RIP.object.SuperObject;
+import by.RIP.player.Inventory;
+import by.RIP.player.PlayerStats;
+import by.RIP.quest.QuestManager;
+import by.RIP.shop.Shop;
+import by.RIP.skill.BuffManager;
+import by.RIP.skill.SkillTree;
 import by.RIP.sound.RecordPlayer;
 import by.RIP.tile.TileManager;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import javax.swing.*;
 import java.awt.*;
 
-@Component
 public class GamePanel extends JPanel implements Runnable {
     public final int originalTileSize = 16;
     public final int scale = 3;
@@ -21,39 +28,50 @@ public class GamePanel extends JPanel implements Runnable {
     public final int maxScreenRow = 12;
     public final int screenWidth = maxScreenCol * tileSize;
     public final int screenHeight = maxScreenRow * tileSize;
-    public UI ui = new UI(this);
-
-    public EventHandler eHandler = new EventHandler(this);
 
     public final int maxWorldCol = 50;
     public final int maxWorldRow = 50;
     public final int worldWidth = tileSize * maxWorldCol;
-    public final int worlHeight = tileSize * maxScreenRow;
+    public final int worldHeight = tileSize * maxWorldRow;
 
-    //    game state
+    // game state
     public int gameState;
     public final int titleState = 0;
     public final int playState = 1;
     public final int pauseState = 2;
     public final int dialogueState = 3;
-
+    public final int fishingState = 4;
+    public final int inventoryState = 5;
+    public final int shopState = 6;
+    public final int skillState = 7;
 
     int FPS = 60;
-    //    System
+
+    // engine systems
     public TileManager tileManager = new TileManager(this);
     public KeyHadler keyH = new KeyHadler(this);
     public RecordPlayer recordPlayer = new RecordPlayer();
     public Thread gameThread;
     public CollisionChecker collisionChecker = new CollisionChecker(this);
     public AssertSetter aSetter = new AssertSetter(this);
+    public UI ui = new UI(this);
+    public EventHandler eHandler = new EventHandler(this);
 
-    //    Entity
-    @Autowired
-    public Player player;
-    //    public Player player = new Player(this, keyH);
+    // gameplay systems
+    public GameClock gameClock = new GameClock();
+    public WeatherSystem weatherSystem = new WeatherSystem();
+    public PlayerStats stats = new PlayerStats();
+    public Inventory inventory = new Inventory();
+    public SkillTree skills = new SkillTree(this);
+    public BuffManager buffs = new BuffManager();
+    public AchievementManager achievements = new AchievementManager(this);
+    public QuestManager questManager = new QuestManager(this);
+    public Shop shop = new Shop(this);
+    public FishingMinigame fishing = new FishingMinigame(this);
+
+    public Player player = new Player(this, keyH);
     public SuperObject[] obj = new SuperObject[10];
-    public Entity npc[] = new Entity[10];
-
+    public Entity[] npc = new Entity[10];
 
     public GamePanel() {
         this.setPreferredSize(new Dimension(screenWidth, screenHeight));
@@ -66,9 +84,7 @@ public class GamePanel extends JPanel implements Runnable {
     public void setupGame() {
         aSetter.setObject();
         aSetter.setNPC();
-
 //        playMusic(0);
-
         gameState = titleState;
     }
 
@@ -83,84 +99,79 @@ public class GamePanel extends JPanel implements Runnable {
         double delta = 0;
         long lastTime = System.nanoTime();
         long currentTime;
-        long timer = 0;
-        long drawCount = 0;
         while (gameThread != null) {
             currentTime = System.nanoTime();
             delta += (currentTime - lastTime) / drawInterval;
-            timer += (currentTime - lastTime);
             lastTime = currentTime;
             if (delta >= 1) {
                 update();
                 repaint();
                 delta--;
-                drawCount++;
-            }
-            if (timer >= 1000000000) {
-                System.out.println("FPS:" + drawCount);
-                drawCount = 0;
-                timer = 0;
             }
         }
     }
 
     public void update() {
+        // world time flows whenever the player is "in" the world
+        // (pause, title, inventory and shop freeze it)
+        if (gameState == playState || gameState == fishingState || gameState == dialogueState) {
+            gameClock.update();
+            if (gameClock.minuteTicked()) {
+                weatherSystem.minuteTick();
+                stats.minuteTick(skills.regenIntervalMinutes());
+                buffs.minuteTick();
+            }
+        }
+
         if (gameState == playState) {
             player.update();
-            for (int i = 0; i < npc.length; i++) {
-                if (npc[i] != null) {
-                    npc[i].update();
+            for (Entity entity : npc) {
+                if (entity != null) {
+                    entity.update();
                 }
             }
         }
-        if (gameState == pauseState) {
-
+        if (gameState == fishingState) {
+            fishing.update();
+            player.updateFishingAnimation();
         }
     }
 
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
-        long drawStart = 0;
-        if (keyH.checkDrawTime) {
-            drawStart = System.nanoTime();
-        }
-//        title state
+
         if (gameState == titleState) {
             ui.draw(g2);
-
         } else {
-            //        tile
             tileManager.draw(g2);
-//        object
-            for (int i = 0; i < obj.length; i++) {
-                if (obj[i] != null) {
-                    obj[i].draw(g2, this);
+            for (SuperObject superObject : obj) {
+                if (superObject != null) {
+                    superObject.draw(g2, this);
                 }
             }
-//        npc
-            for (int i = 0; i < npc.length; i++) {
-                if (npc[i] != null) {
-                    npc[i].draw(g2);
+            for (Entity entity : npc) {
+                if (entity != null) {
+                    entity.draw(g2);
                 }
             }
-//        player
             player.draw(g2);
 
-//        ui
-            ui.draw(g2);
-        }
+            drawNightTint(g2);
 
-//        debug
-        if (!keyH.checkDrawTime) {
-            long drawEnd = System.nanoTime();
-            long passed = drawEnd - drawStart;
-            g2.setColor(Color.WHITE);
-            g2.drawString("Draw Time:" + passed, 10, 400);
-            System.out.println("Draw Time:" + passed);
+            ui.draw(g2);
         }
 
         g2.dispose();
+    }
+
+    /** Day/night overlay: darkness follows the in-game clock. */
+    private void drawNightTint(Graphics2D g2) {
+        int alpha = gameClock.getDarknessAlpha();
+        if (alpha > 0) {
+            g2.setColor(new Color(10, 10, 40, alpha));
+            g2.fillRect(0, 0, screenWidth, screenHeight);
+        }
     }
 
     public void playMusic(int i) {
@@ -176,5 +187,4 @@ public class GamePanel extends JPanel implements Runnable {
         recordPlayer.setFile(i);
         recordPlayer.playList(i);
     }
-
 }

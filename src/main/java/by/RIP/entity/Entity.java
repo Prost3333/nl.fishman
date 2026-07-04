@@ -1,6 +1,5 @@
 package by.RIP.entity;
 
-import by.RIP.sound.RecordPlayer;
 import by.RIP.tryer.GamePanel;
 import by.RIP.tryer.UtilityTool;
 
@@ -14,6 +13,7 @@ public class Entity {
 
     public int worldX, worldY;
     public int speed;
+
     public GamePanel gp;
     public BufferedImage left, left1, right1, right2, stay, stayLeft, up1, up2, down, down1;
     public String direction;
@@ -44,22 +44,17 @@ public class Entity {
             dialogueIndex = 0;
         }
         gp.ui.currentDialogue = dialogues[dialogueIndex];
-//        gp.playSE(0);
         dialogueIndex++;
+        facePlayer();
+    }
 
+    /** Turn toward the player when interacted with. */
+    public void facePlayer() {
         switch (gp.player.direction) {
-            case "up":
-                direction = "down";
-                break;
-            case "down":
-                direction = "up";
-                break;
-            case "left":
-                direction = "right";
-                break;
-            case "right":
-                direction = "left";
-                break;
+            case "up" -> direction = "down";
+            case "down" -> direction = "up";
+            case "left" -> direction = "right";
+            case "right" -> direction = "left";
         }
     }
 

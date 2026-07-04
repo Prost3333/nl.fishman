@@ -1,34 +1,21 @@
 package by.RIP.entity;
 
-import by.RIP.CPU.CPU;
-
+import by.RIP.fishing.FishingMinigame;
+import by.RIP.skill.Buff;
 import by.RIP.tryer.GamePanel;
 import by.RIP.tryer.KeyHadler;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
-import org.springframework.stereotype.Service;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
 
-@Component
 public class Player extends Entity {
-    @Autowired
+
     KeyHadler keyH;
-    private long lastTimeCalled = 0;
-    private final long callInterval = 7000;
-    private final long catchAnimationTime = 3000; // 3 секунды в миллисекундах
-    private boolean isCatching = false;
-    private long catchStartTime;
-    @Autowired
-    public CPU cpu;
+
     public final int screenX;
     public final int screenY;
 
     public BufferedImage fisher, fisher1, catch1, catch2, tile;
-    long lastSoundTime = 0;
-    long soundInterval = 3000;
-    private long currentTime = System.currentTimeMillis();
 
     public Player(GamePanel gp, KeyHadler keyH) {
         super(gp);
@@ -47,12 +34,12 @@ public class Player extends Entity {
     }
 
     public void setDefaultValues() {
-        worldX = gp.tileSize * 23;
-        worldY = gp.tileSize * 21;
+        // village plaza, between the merchant and the lake
+        worldX = gp.tileSize * 24;
+        worldY = gp.tileSize * 22;
         speed = 4;
         direction = "stay";
 
-//        player status
         maxLife = 6;
         life = maxLife;
     }
@@ -74,25 +61,20 @@ public class Player extends Entity {
         fisher1 = setUp("/player/fisher prosses 1");
         catch1 = setUp("/player/fisher catch");
         catch2 = setUp("/player/fisher catch1");
-
-
     }
 
     public void update() {
-        if (keyH.upPressed || keyH.downPressed || keyH.leftPressed || keyH.rightPressed || keyH.fishPressed) {
+        boolean moving = keyH.upPressed || keyH.downPressed || keyH.leftPressed || keyH.rightPressed;
 
+        if (moving) {
             if (keyH.upPressed) {
                 direction = "up";
             } else if (keyH.downPressed) {
                 direction = "down";
             } else if (keyH.leftPressed) {
                 direction = "left";
-            } else if (keyH.rightPressed) {
-                direction = "right";
-            } else if (keyH.fishPressed) {
-                direction = "fisher";
             } else {
-                direction = "stay";
+                direction = "right";
             }
 
             collisionOn = false;
@@ -101,10 +83,10 @@ public class Player extends Entity {
 
             int objIndex = gp.collisionChecker.checkObject(this, true);
             pickUpObject(objIndex);
-//            check npc collision
+
             int npcIndex = gp.collisionChecker.checkEntity(this, gp.npc);
             interactNPC(npcIndex);
-//            check event
+
             gp.eHandler.checkEvent();
             gp.keyH.enterPressed = false;
 
@@ -117,98 +99,76 @@ public class Player extends Entity {
                 }
             }
 
-            spriteCounter++;
-            if (spriteCounter > 12) {
-                if (spriteNum == 1) {
-                    spriteNum = 2;
-                } else if (spriteNum == 2) {
-                    spriteNum = 1;
-                }
-                spriteCounter = 0;
-            }
+            advanceSpriteAnimation();
+        }
+    }
+
+    /** Keeps the rod animation moving while the fishing minigame runs. */
+    public void updateFishingAnimation() {
+        advanceSpriteAnimation();
+    }
+
+    private void advanceSpriteAnimation() {
+        spriteCounter++;
+        if (spriteCounter > 12) {
+            spriteNum = (spriteNum == 1) ? 2 : 1;
+            spriteCounter = 0;
         }
     }
 
     public void pickUpObject(int i) {
         if (i != 999) {
+            if ("fish_speed".equals(gp.obj[i].name)) {
+                gp.buffs.activate(Buff.FISH_FRENZY);
+                gp.obj[i] = null;
+                gp.playSE(9); // speed.mp3
+                gp.ui.showMessage("Fish Frenzy! Bites come twice as fast for a while.");
+            }
         }
     }
 
     public void interactNPC(int i) {
         if (i != 999) {
-            if (gp.keyH.enterPressed == true) {
-                gp.gameState = gp.dialogueState;
+            if (gp.keyH.enterPressed) {
                 gp.npc[i].speak();
             }
-
         }
     }
 
     public void draw(Graphics2D g2) {
-        currentTime = System.currentTimeMillis();
-        BufferedImage image = stay;
-        switch (direction) {
+        BufferedImage image;
 
-            case "up":
-                if (spriteNum == 1) {
-                    image = up1;
-                } else if (spriteNum == 2) {
-                    image = up2;
-                }
-                break;
-            case "down":
-                if (spriteNum == 1) {
-                    image = down;
-                } else if (spriteNum == 2) {
-                    image = down1;
-                }
-                break;
-            case "right":
-                if (spriteNum == 1) {
-                    image = stay;
-                } else if (spriteNum == 2) {
-                    image = right2;
-                }
-                break;
-            case "left":
-                if (spriteNum == 1) {
-                    image = stayLeft;
-                } else if (spriteNum == 2) {
-                    image = left1;
-                }
-                break;
-            case "fisher":
-                if (currentTime - lastTimeCalled >= callInterval) {
-                    if (cpu.catchingCPU()) {
-                        cpu.catchFish();
-                        isCatching = true;
-                        catchStartTime = currentTime;
-                    }
-                    lastTimeCalled = currentTime;
-                }
-                if (isCatching) {
-                    if (currentTime - lastSoundTime > soundInterval) {
-                        gp.playSE(5);
-                        lastSoundTime = currentTime;
-                    }
-                    if (currentTime - catchStartTime < catchAnimationTime) {
-                        if (spriteNum == 1) {
-                            image = catch1;
-                        } else if (spriteNum == 2) {
-                            image = catch2;
-                        }
-                    } else {
-                        isCatching = false;
-                    }
-                } else {
-                    if (spriteNum == 1) {
-                        image = fisher;
-                    } else if (spriteNum == 2) {
-                        image = fisher1;
-                    }
-                }
-                break;
+        if (gp.gameState == gp.fishingState) {
+            image = fishingSprite();
+        } else {
+            image = walkingSprite();
         }
         g2.drawImage(image, screenX, screenY, null);
+    }
+
+    /** Rod-out sprites while waiting, hauling sprites while reeling. */
+    private BufferedImage fishingSprite() {
+        FishingMinigame.Phase phase = gp.fishing.getPhase();
+        boolean hauling = phase == FishingMinigame.Phase.REELING
+                || phase == FishingMinigame.Phase.CAUGHT;
+        if (hauling) {
+            return spriteNum == 1 ? catch1 : catch2;
+        }
+        return spriteNum == 1 ? fisher : fisher1;
+    }
+
+    private BufferedImage walkingSprite() {
+        switch (direction) {
+            case "up":
+                return spriteNum == 1 ? up1 : up2;
+            case "down":
+                return spriteNum == 1 ? down : down1;
+            case "right":
+                return spriteNum == 1 ? stay : right2;
+            case "left":
+                return spriteNum == 1 ? stayLeft : left1;
+            default:
+                return stay;
+        }
     }
 }
